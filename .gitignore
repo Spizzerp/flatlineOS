@@ -1,0 +1,60 @@
+# Dependencies
+node_modules/
+.pnp/
+.pnp.js
+
+# Build outputs
+target/debug/
+target/release/
+target/deploy/*.so
+target/bpfel-unknown-unknown/
+dist/
+.next/
+out/
+
+# Keep IDL for frontend
+!target/idl/
+!target/types/
+
+# Environment files
+.env
+.env.local
+.env.*.local
+*.pem
+
+# Keypairs (NEVER commit secret keys)
+*-keypair.json
+target/deploy/*-keypair.json
+
+# IDE
+.idea/
+.vscode/
+*.swp
+*.swo
+
+# OS
+.DS_Store
+Thumbs.db
+
+# Logs
+*.log
+npm-debug.log*
+
+# Test
+coverage/
+
+# Anchor
+.anchor/
+test-ledger/
+
+# Rust
+*.so
+services/keeper/target/
+
+# Misc
+*.tsbuildinfo
+.vercel
+
+# Keep these
+!.env.example
+!flatline-frontend/.env.example

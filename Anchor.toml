@@ -1,0 +1,61 @@
+[toolchain]
+anchor_version = "0.29.0"
+
+[features]
+seeds = false
+skip-lint = false
+
+[programs.localnet]
+flatline = "AZTe4xxdjbLMntRUXnq1joQKELFnfNeGXvtqdhL2Uj7J"
+
+[programs.devnet]
+flatline = "AZTe4xxdjbLMntRUXnq1joQKELFnfNeGXvtqdhL2Uj7J"
+
+[registry]
+url = "https://api.apr.dev"
+
+[provider]
+cluster = "https://devnet.helius-rpc.com/?api-key=YOUR_HELIUS_API_KEY"
+wallet = "~/.config/solana/id.json"
+
+[scripts]
+test = "yarn run ts-mocha -p ./tsconfig.json -t 1000000 tests/**/*.ts"
+
+[test]
+startup_wait = 5000
+shutdown_wait = 2000
+
+[test.validator]
+url = "https://devnet.helius-rpc.com/?api-key=YOUR_HELIUS_API_KEY"
+
+# ─── Programs loaded from local .so files (avoids deployment slot mismatch) ───
+
+[[test.genesis]]
+address = "rec5EKMGg6MxZYaMdyBfgwp4d5rB9T1VQH5pJv5LtFJ"
+program = "tests/fixtures/pyth-receiver.so"
+
+[[test.genesis]]
+address = "HDwcJBJXjL9FpJ7UBsYBtaDjsBUhuLCUYoz3zr8SWWaQ"
+program = "tests/fixtures/wormhole-receiver.so"
+
+[[test.genesis]]
+address = "pythWSnswVUd12oZpeFP8e9CVaEqJg25g1Vtc2biRsT"
+program = "tests/fixtures/pyth-push-oracle.so"
+
+# ─── Data accounts cloned from devnet ─────────────────────────────────────────
+
+# Wormhole Bridge Config PDA (stores current guardian set index)
+[[test.validator.clone]]
+address = "7iUNa1go9BPLC4Y8KM1RJErtbv2qcVQ62UruXA3yokPF"
+
+# Guardian Set index 5 (current active set — Pyth wormhole receiver uses BE encoding)
+[[test.validator.clone]]
+address = "HTczusLJSAhMJKYrxLjSUUyW7YDsBuyfBG8Tj1KJsgni"
+
+# Pyth Receiver Config PDA (wormhole address, data sources, fees)
+[[test.validator.clone]]
+address = "DaWUKXCyXsnzcvLUyeJRWou8KTn7XtadgTsdhJ6RHS7b"
+
+# Pyth Treasury (id=0) - receives price update fees
+[[test.validator.clone]]
+address = "8hQfT7SVhkCrzUSgBq6u2wYEt1sH3xmofZ5ss3YaydZW"

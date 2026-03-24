@@ -1,0 +1,279 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+// User wallet addresses
+model User {
+  id            String    @id @default(cuid())
+  walletAddress String    @unique @map("wallet_address")
+  createdAt     DateTime  @default(now()) @map("created_at")
+  updatedAt     DateTime  @updatedAt @map("updated_at")
+
+  positions       Position[]
+  stats           UserStats?
+  lpShares        LpShare[]
+  liquidations    LiquidationEvent[] @relation("LiquidatedUser")
+  liquidationsBy  LiquidationEvent[] @relation("Liquidator")
+
+  @@map("users")
+}
+
+// User aggregated statistics
+model UserStats {
+  id                String   @id @default(cuid())
+  userId            String   @unique @map("user_id")
+  user              User     @relation(fields: [userId], references: [id])
+
+  totalTrades       Int      @default(0) @map("total_trades")
+  winCount          Int      @default(0) @map("win_count")
+  lossCount         Int      @default(0) @map("loss_count")
+  liquidationCount  Int      @default(0) @map("liquidation_count")
+
+  // PnL in lamports (can be negative)
+  totalPnl          BigInt   @default(0) @map("total_pnl")
+  bestPnl           BigInt   @default(0) @map("best_pnl")
+  worstPnl          BigInt   @default(0) @map("worst_pnl")
+
+  // Volume in microUSD
+  totalVolumeUsd    BigInt   @default(0) @map("total_volume_usd")
+
+  // Timestamps
+  firstTradeAt      DateTime? @map("first_trade_at")
+  lastTradeAt       DateTime? @map("last_trade_at")
+
+  // Streak tracking
+  currentStreak     Int       @default(0) @map("current_streak")
+  bestStreak        Int       @default(0) @map("best_streak")
+  streakStartedAt   DateTime? @map("streak_started_at")
+
+  createdAt         DateTime @default(now()) @map("created_at")
+  updatedAt         DateTime @updatedAt @map("updated_at")
+
+  @@map("user_stats")
+}
+
+// Position history (closed positions)
+model Position {
+  id              String    @id @default(cuid())
+  userId          String    @map("user_id")
+  user            User      @relation(fields: [userId], references: [id])
+
+  // On-chain identifiers
+  signature       String    @unique // Opening transaction signature
+  closeSignature  String?   @map("close_signature") // Closing transaction signature
+  nonce           Int
+
+  // Position details
+  side            PositionSide
+  sizeUsd         BigInt    @map("size_usd") // in microUSD
+  leverage        Int
+  collateral      BigInt    // in lamports
+
+  // Prices (Pyth raw format)
+  entryPrice      BigInt    @map("entry_price")
+  exitPrice       BigInt?   @map("exit_price")
+  liquidationPrice BigInt   @map("liquidation_price")
+  priceExpo       Int       @map("price_expo")
+
+  // PnL
+  pnl             BigInt?   // in lamports (null if still open or liquidated)
+  pnlPercent      Int?      @map("pnl_percent") // scaled by 100
+
+  // Status
+  status          PositionStatus @default(OPEN)
+  closedAt        DateTime?  @map("closed_at")
+
+  // Timestamps
+  openedAt        DateTime  @map("opened_at")
+  createdAt       DateTime  @default(now()) @map("created_at")
+  updatedAt       DateTime  @updatedAt @map("updated_at")
+
+  @@index([userId])
+  @@index([status])
+  @@index([openedAt])
+  @@index([closedAt])
+  @@index([closeSignature])
+  @@map("positions")
+}
+
+enum PositionSide {
+  LONG
+  SHORT
+}
+
+enum PositionStatus {
+  OPEN
+  CLOSED
+  LIQUIDATED
+}
+
+// Liquidation events
+model LiquidationEvent {
+  id              String   @id @default(cuid())
+  userId          String   @map("user_id")
+  user            User     @relation("LiquidatedUser", fields: [userId], references: [id])
+
+  liquidatorId    String?  @map("liquidator_id")
+  liquidator      User?    @relation("Liquidator", fields: [liquidatorId], references: [id])
+
+  // Transaction
+  signature       String   @unique
+
+  // Position details at liquidation
+  nonce           Int
+  side            PositionSide
+  sizeUsd         BigInt   @map("size_usd")
+  leverage        Int
+  entryPrice      BigInt   @map("entry_price")
+  liquidationPrice BigInt  @map("liquidation_price")
+
+  // Amounts
+  collateralSeized BigInt  @map("collateral_seized") // in lamports
+  liquidatorReward BigInt  @map("liquidator_reward") // in lamports
+
+  // Timestamp
+  timestamp       DateTime
+  createdAt       DateTime @default(now()) @map("created_at")
+
+  @@index([userId])
+  @@index([liquidatorId])
+  @@index([timestamp])
+  @@map("liquidation_events")
+}
+
+// LP share balances
+model LpShare {
+  id              String   @id @default(cuid())
+  userId          String   @map("user_id")
+  user            User     @relation(fields: [userId], references: [id])
+
+  shares          BigInt   @default(0)
+  cumulativeDeposits   BigInt @default(0) @map("cumulative_deposits")
+  cumulativeWithdrawals BigInt @default(0) @map("cumulative_withdrawals")
+
+  lastDepositAt   DateTime? @map("last_deposit_at")
+  createdAt       DateTime @default(now()) @map("created_at")
+  updatedAt       DateTime @updatedAt @map("updated_at")
+
+  @@unique([userId])
+  @@map("lp_shares")
+}
+
+// LP pool snapshots (for historical tracking)
+model LpPoolSnapshot {
+  id              String   @id @default(cuid())
+
+  totalLiquidity  BigInt   @map("total_liquidity")
+  totalShares     BigInt   @map("total_shares")
+  unrealizedPnl   BigInt   @map("unrealized_pnl")
+  pendingFees     BigInt   @map("pending_fees")
+  openPositions   Int      @map("open_positions")
+
+  // Share price at this snapshot (scaled by 1e9)
+  sharePrice      BigInt   @map("share_price")
+
+  timestamp       DateTime
+  createdAt       DateTime @default(now()) @map("created_at")
+
+  @@index([timestamp])
+  @@map("lp_pool_snapshots")
+}
+
+// Cached leaderboard for fast queries
+model LeaderboardCache {
+  id              String   @id @default(cuid())
+
+  period          LeaderboardPeriod
+  walletAddress   String   @map("wallet_address")
+  rank            Int
+
+  // Stats for this period
+  pnl             BigInt
+  winCount        Int      @map("win_count")
+  lossCount       Int      @map("loss_count")
+  tradeCount      Int      @map("trade_count")
+
+  // Cache metadata
+  computedAt      DateTime @map("computed_at")
+  expiresAt       DateTime @map("expires_at")
+
+  @@unique([period, walletAddress])
+  @@index([period, rank])
+  @@index([expiresAt])
+  @@map("leaderboard_cache")
+}
+
+enum LeaderboardPeriod {
+  DAILY
+  WEEKLY
+  ALL_TIME
+}
+
+// Sync state for blockchain indexing
+model SyncState {
+  id              String   @id @default(cuid())
+  key             String   @unique
+  value           String
+
+  updatedAt       DateTime @updatedAt @map("updated_at")
+
+  @@map("sync_state")
+}
+
+enum TournamentType {
+  HOURLY
+  DAILY
+  WEEKLY
+}
+
+enum TournamentStatus {
+  UPCOMING
+  ACTIVE
+  FINALIZING
+  COMPLETED
+  FAILED
+}
+
+model Tournament {
+  id               String            @id @default(cuid())
+  type             TournamentType
+  status           TournamentStatus  @default(UPCOMING)
+  startTime        DateTime          @map("start_time")
+  endTime          DateTime          @map("end_time")
+  prizePool        BigInt            @default(0) @map("prize_pool")
+  prizeSplitPct    String            @default("50,30,20") @map("prize_split_pct")
+  participantCount Int               @default(0) @map("participant_count")
+  totalTrades      Int               @default(0) @map("total_trades")
+  retryCount       Int               @default(0) @map("retry_count")
+  entries          TournamentEntry[]
+  createdAt        DateTime          @default(now()) @map("created_at")
+  updatedAt        DateTime          @updatedAt @map("updated_at")
+
+  @@index([type, status])
+  @@index([startTime])
+  @@index([endTime])
+  @@map("tournaments")
+}
+
+model TournamentEntry {
+  id            String     @id @default(cuid())
+  tournamentId  String     @map("tournament_id")
+  tournament    Tournament @relation(fields: [tournamentId], references: [id])
+  userId        String     @map("user_id")
+  walletAddress String     @map("wallet_address")
+  pnl           BigInt     @default(0)
+  tradeCount    Int        @default(0) @map("trade_count")
+  rank          Int?
+  prizeWon      BigInt     @default(0) @map("prize_won")
+  createdAt     DateTime   @default(now()) @map("created_at")
+  updatedAt     DateTime   @updatedAt @map("updated_at")
+
+  @@unique([tournamentId, userId])
+  @@index([tournamentId, pnl])
+  @@map("tournament_entries")
+}

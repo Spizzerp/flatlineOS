@@ -1,0 +1,117 @@
+diff --git a/node_modules/liveline/dist/index.d.cts b/node_modules/liveline/dist/index.d.cts
+index c5c3f60..248efc1 100644
+--- a/node_modules/liveline/dist/index.d.cts
++++ b/node_modules/liveline/dist/index.d.cts
+@@ -62,6 +62,9 @@ interface LivelineProps {
+     emptyText?: string;
+     scrub?: boolean;
+     exaggerate?: boolean;
++    dashLine?: boolean;
++    minValue?: number;
++    maxValue?: number;
+     showValue?: boolean;
+     valueMomentumColor?: boolean;
+     degen?: boolean | DegenOptions;
+diff --git a/node_modules/liveline/dist/index.d.ts b/node_modules/liveline/dist/index.d.ts
+index c5c3f60..248efc1 100644
+--- a/node_modules/liveline/dist/index.d.ts
++++ b/node_modules/liveline/dist/index.d.ts
+@@ -62,6 +62,9 @@ interface LivelineProps {
+     emptyText?: string;
+     scrub?: boolean;
+     exaggerate?: boolean;
++    dashLine?: boolean;
++    minValue?: number;
++    maxValue?: number;
+     showValue?: boolean;
+     valueMomentumColor?: boolean;
+     degen?: boolean | DegenOptions;
+diff --git a/node_modules/liveline/dist/index.js b/node_modules/liveline/dist/index.js
+index 78ec748..2c1f779 100644
+--- a/node_modules/liveline/dist/index.js
++++ b/node_modules/liveline/dist/index.js
+@@ -99,7 +99,10 @@ function lerp(current, target, speed, dt = 16.67) {
+ }
+ 
+ // src/math/range.ts
+-function computeRange(visible, currentValue, referenceValue, exaggerate) {
++function computeRange(visible, currentValue, referenceValue, exaggerate, fixedMin, fixedMax) {
++  if (fixedMin !== void 0 && fixedMax !== void 0) {
++    return { min: fixedMin, max: fixedMax };
++  }
+   let targetMin = Infinity;
+   let targetMax = -Infinity;
+   for (const p of visible) {
+@@ -1470,7 +1473,7 @@ function drawFrame(ctx, layout, palette, opts) {
+     ctx.restore();
+   }
+   const scrubX = opts.scrubAmount > 0.05 ? opts.hoverX : null;
+-  const pts = drawLine(ctx, layout, palette, opts.visible, opts.smoothValue, opts.now, opts.showFill, scrubX, opts.scrubAmount, reveal, opts.now_ms);
++  const pts = drawLine(ctx, layout, palette, opts.visible, opts.smoothValue, opts.now, opts.showFill, scrubX, opts.scrubAmount, reveal, opts.now_ms, 1, !opts.dashLine);
+   {
+     const timeAlpha = reveal < 1 ? revealRamp(0.15, 0.7) : 1;
+     if (timeAlpha > 0.01) {
+@@ -2002,7 +2005,7 @@ function updateWindowTransition(cfg, wt, displayWindow, displayMin, displayMax,
+       }
+     }
+     if (targetVisible.length > 0) {
+-      const targetRange = computeRange(targetVisible, smoothValue, cfg.referenceLine?.value, cfg.exaggerate);
++      const targetRange = computeRange(targetVisible, smoothValue, cfg.referenceLine?.value, cfg.exaggerate, cfg.minValue, cfg.maxValue);
+       wt.rangeToMin = targetRange.min;
+       wt.rangeToMax = targetRange.max;
+     }
+@@ -3117,7 +3120,7 @@ function useLivelineEngine(canvasRef, containerRef, config) {
+             if (p.time >= targetLeftEdge - 2 && p.time <= targetRightEdge) targetVisible.push(p);
+           }
+           if (targetVisible.length > 0) {
+-            const range = computeRange(targetVisible, sv, cfg.referenceLine?.value, cfg.exaggerate);
++            const range = computeRange(targetVisible, sv, cfg.referenceLine?.value, cfg.exaggerate, cfg.minValue, cfg.maxValue);
+             if (range.min < unionMin) unionMin = range.min;
+             if (range.max > unionMax) unionMax = range.max;
+           }
+@@ -3148,7 +3151,7 @@ function useLivelineEngine(canvasRef, containerRef, config) {
+         const alpha = seriesAlphas.get(s.id) ?? 1;
+         if (visible.length >= 2) {
+           if (alpha > 0.01) {
+-            const range = computeRange(visible, sv, cfg.referenceLine?.value, cfg.exaggerate);
++            const range = computeRange(visible, sv, cfg.referenceLine?.value, cfg.exaggerate, cfg.minValue, cfg.maxValue);
+             if (range.min < globalMin) globalMin = range.min;
+             if (range.max > globalMax) globalMax = range.max;
+           }
+@@ -3334,7 +3337,7 @@ function useLivelineEngine(canvasRef, containerRef, config) {
+         rafRef.current = requestAnimationFrame(draw);
+         return;
+       }
+-      const computedRange = computeRange(visible, smoothValue, cfg.referenceLine?.value, cfg.exaggerate);
++      const computedRange = computeRange(visible, smoothValue, cfg.referenceLine?.value, cfg.exaggerate, cfg.minValue, cfg.maxValue);
+       const isWindowTransitioning = transition.startMs > 0;
+       const rangeResult = updateRange(
+         computedRange,
+@@ -3403,6 +3406,7 @@ function useLivelineEngine(canvasRef, containerRef, config) {
+         showMomentum: cfg.showMomentum,
+         showPulse: cfg.showPulse,
+         showFill: cfg.showFill,
++        dashLine: cfg.dashLine,
+         referenceLine: cfg.referenceLine,
+         hoverX: drawHoverX,
+         hoverValue: drawHoverValue,
+@@ -3500,6 +3504,9 @@ function Liveline({
+   paused = false,
+   emptyText,
+   exaggerate = false,
++  dashLine: dashLineProp = true,
++  minValue: minValueProp,
++  maxValue: maxValueProp,
+   degen: degenProp,
+   badgeTail = true,
+   badgeVariant = "default",
+@@ -3639,6 +3646,9 @@ function Liveline({
+     showPulse: pulse,
+     scrub,
+     exaggerate,
++    dashLine: dashLineProp,
++    minValue: minValueProp,
++    maxValue: maxValueProp,
+     degenOptions: isMultiSeries ? void 0 : degenOptions,
+     badgeTail,
+     badgeVariant,
